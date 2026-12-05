@@ -101,6 +101,9 @@ label select{width:100%}
 <button id="newg">Новая</button>
 </div>
 <div class="row"><button id="editb">✎ Изменить мой ход</button><button id="fixb">↩ Исправить ход соперника</button><button id="playh">▶ Сыграть подсказку</button></div>
+<div class="row" id="school"><label style="flex:2;min-width:180px">Школа матов<select id="mlist"></select></label><button id="mshow" style="align-self:flex-end">Показать</button><button id="msolve" class="p" style="align-self:flex-end">Решить</button></div>
+<div class="row"><button id="mnext">Дальше ▶</button><button id="mhint">Идея</button></div>
+<div id="mtxt" style="font-size:14px;line-height:1.4;margin:2px 0 8px"></div>
 <div class="row">
 <label>Движок играет за
 <select id="eng"><option value="none">никого (только анализ)</option><option value="b">чёрных</option><option value="w">белых</option></select></label>
@@ -136,12 +139,13 @@ label select{width:100%}
 <label style="flex-direction:row;align-items:center;gap:8px;font-size:14px;color:var(--fg)"><input type="checkbox" id="pond" checked> Думать на ходу соперника</label>
 <label style="flex-direction:row;align-items:center;gap:8px;font-size:14px;color:var(--fg)"><input type="checkbox" id="tact"> Тактический режим: подстройка под слабые места соперника</label>
 <div id="prof" style="font-size:13px;color:var(--mut);margin:2px 0 6px"></div>
+<label style="flex-direction:row;align-items:center;gap:8px;font-size:14px;color:var(--fg)"><input type="checkbox" id="mt"> Ловушки на мат: движок сам выбирает мат из школы</label>
 <label style="flex-direction:row;align-items:center;gap:8px;font-size:14px;color:var(--fg)"><input type="checkbox" id="jd" checked> Оценивать ходы значками</label>
 <label style="flex-direction:row;align-items:center;gap:8px;font-size:14px;color:var(--fg)"><input type="checkbox" id="oa" checked> Определять дебют и играть по теории</label>
 <label style="flex-direction:row;align-items:center;gap:8px;font-size:14px;color:var(--fg)"><input type="checkbox" id="am" checked> Авто-ход движка (можно исправить)</label>
 <label style="flex-direction:row;align-items:center;gap:8px;font-size:14px;color:var(--fg)"><input type="checkbox" id="net" checked> Интернет-подсказки Lichess (таблицы эндшпиля и облако дебютов)</label>
 <p id="pgn"></p>
-<div id="ver" style="font-size:11px;color:var(--mut);margin:10px 0 0">Версия от 27.11, сборка 5 (новые объёмные фигуры)</div>
+<div id="ver" style="font-size:11px;color:var(--mut);margin:10px 0 0">Версия от 28.11, сборка 6 (школа матов)</div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
 <script>
@@ -568,6 +572,94 @@ document.querySelectorAll('#thbar button').forEach(x=>x.onclick=()=>{$('theme').
 let t0=null;
 try{customBg=localStorage.getItem('customBg');const i0=localStorage.getItem('ins');if(i0)setIns(i0);t0=localStorage.getItem('theme')}catch(e){}
 {const t=t0===null?'th3':t0;if(t==='th2'||t==='th3'||t==='th5'||(t==='th4'&&customBg))$('theme').value=t;applyTheme()}
+const MATES=[{"g": "Для начинающих", "n": "Дурацкий мат", "by": "b", "from": 3, "line": "f3 e5 g4 Qh4#", "tip": "Белые открыли диагональ к своему королю. Найди шах, после которого король никуда не уйдёт.", "idea": "Самый короткий мат в шахматах. Ходы f3 и g4 открывают диагональ h4–e1, ферзь чёрных шахует с h4, а королю мешают его же фигуры: он не может ни уйти, ни закрыться.", "trap": true, "lvl": 1}, {"g": "Для начинающих", "n": "Детский мат", "by": "w", "from": 6, "line": "e4 e5 Qh5 Nc6 Bc4 Nf6 Qxf7#", "tip": "Пешка f7 защищена только королём. Что бьёт по ней дважды?", "idea": "Ферзь и слон вместе бьют f7, а защищает пешку один король. Ферзь берёт f7 с шахом, слон прикрывает его, и король не может ни взять ферзя, ни уйти. Защита: g6, Qe7 или Nh6.", "trap": true, "lvl": 1}, {"g": "Для начинающих", "n": "Мат на последней горизонтали", "fen": "6k1/5ppp/8/8/8/8/8/R3K3 w - - 0 1", "from": 0, "line": "Ra8#", "tip": "Король закрыт собственными пешками.", "idea": "Король не может сойти с последней горизонтали, потому что перед ним стоят его же пешки. Ладья шахует по этой линии, а закрыться нечем. Поэтому полезно заранее сделать королю «форточку» ходом h6 или g6."}, {"g": "Для начинающих", "n": "Мат лесенкой", "fen": "7k/8/8/8/8/8/1R6/R5K1 w - - 0 1", "from": 0, "line": "Rb7 Kg8 Ra8#", "tip": "Одна ладья отрезает горизонталь, другая шахует.", "idea": "Первая ладья отрезает королю седьмую горизонталь, вторая даёт шах на восьмой. Две ладьи (или ферзь и ладья) ставят мат сами, без помощи короля, шагая «по ступенькам» к краю доски."}, {"g": "Классика", "n": "Удушающий мат", "fen": "6rk/6pp/8/6N1/8/8/8/6K1 w - - 0 1", "from": 0, "line": "Nf7#", "tip": "Король в углу окружён своими. Какая фигура перепрыгивает через них?", "idea": "Король в углу задушен собственными ладьёй и пешками. Конь шахует, а снять шах нельзя: никто не бьёт поле f7. Поэтому мат конём возможен там, где другие фигуры не пройдут."}, {"g": "Классика", "n": "Арабский мат", "fen": "7k/8/5N2/8/8/8/7R/K7 w - - 0 1", "from": 0, "line": "Rh7#", "tip": "Ладья идёт на h7, ей поможет конь.", "idea": "Ладья шахует вплотную, но её защищает конь f6, поэтому король не может её взять. Тот же конь закрывает поле g8, а ладья закрывает g7. Классический мат ладьёй и конём в углу."}, {"g": "Классика", "n": "Мат Анастасии", "fen": "8/4N1pk/8/8/8/8/K7/R7 w - - 0 1", "from": 0, "line": "Rh1#", "tip": "Конь e7 закрыл два поля, пешка g7 закрыла третье.", "idea": "Конь на e7 закрывает королю поля g8 и g6, собственная пешка g7 закрывает третье, а ладья шахует по h-линии. Часто такой мат готовят жертвой на h-линии."}, {"g": "Классика", "n": "Мат Бодена", "fen": "1bkr4/3p4/8/8/2B2B2/8/8/6K1 w - - 0 1", "from": 0, "line": "Ba6#", "tip": "Два слона бьют по скрещённым диагоналям.", "idea": "Один слон шахует по диагонали a6–c8, другой закрывает поле c7. Остальные поля занимают фигуры самого короля. Мат двумя слонами назван в честь Сэмюэля Бодена."}, {"g": "Классика", "n": "Эполетный мат", "fen": "3rkr2/8/8/8/8/7Q/8/6K1 w - - 0 1", "from": 0, "line": "Qe6#", "tip": "Ладьи по бокам короля мешают ему, как погоны.", "idea": "Ладьи d8 и f8 стоят рядом с королём и отнимают боковые поля, а ферзь на e6 шахует по линии e и закрывает сразу d7, e7 и f7. Название идёт от эполет, наплечных знаков отличия."}, {"g": "Классика", "n": "Мат Легаля", "by": "w", "from": 8, "line": "e4 e5 Nf3 d6 Bc4 Bg4 Nc3 g6 Nxe5 Bxd1 Bxf7+ Ke7 Nd5#", "tip": "Белые могут отдать ферзя. Найди ход, который это допускает.", "idea": "Конь берёт e5 и жертвует ферзя, но слон шахует на f7, король вынужден идти на e7, и конь d5 ставит мат. Три лёгкие фигуры закрывают королю все поля.", "notes": {"8": "Жертва ферзя: ферзь остаётся под боем, но у белых готов мат.", "10": "Слон шахует, король вынужден идти на e7.", "12": "Мат тремя лёгкими фигурами."}, "trap": true, "lvl": 2}, {"g": "Знаменитые партии", "n": "Ловушка Блэкбёрна и Шиловича", "by": "b", "from": 5, "line": "e4 e5 Nf3 Nc6 Bc4 Nd4 Nxe5 Qg5 Nxf7 Qxg2 Rf1 Qxe4+ Be2 Nf3#", "tip": "Чёрные жертвуют пешки и ловят жадных: слабы пешки g2 и e4.", "idea": "Ловушка срабатывает, если белые жадно берут e5 и f7. Ферзь чёрных забирает g2 и e4 с шахом, а конь f3 ставит мат. Белым достаточно ответить 4.Nxd4, и опасности нет.", "notes": {"5": "Приманка: белые могут захотеть выиграть пешку.", "7": "Ферзь бьёт g2 и нападает на коня.", "11": "Шах с оголением короля.", "13": "Мат конём."}, "trap": true, "lvl": 2}, {"g": "Знаменитые партии", "n": "Оперная партия (Морфи)", "by": "w", "from": 28, "line": "e4 e5 Nf3 d6 d4 Bg4 dxe5 Bxf3 Qxf3 dxe5 Bc4 Nf6 Qb3 Qe7 Nc3 c6 Bg5 b5 Nxb5 cxb5 Bxb5+ Nbd7 O-O-O Rd8 Rxd7 Rxd7 Rd1 Qe6 Bxd7+ Nxd7 Qb8+ Nxb8 Rd8#", "tip": "Белые отдают ферзя ради отвлечения коня и мата ладьёй.", "idea": "Морфи жертвует ферзя шахом на b8, чтобы отвлечь коня: после Nxb8 ладья ставит мат на d8. Ладью защищает слон g5, а королю не хватает полей: их занимают его же фигуры.", "notes": {"28": "Слон берёт d7 с шахом и вскрывает позицию.", "30": "Жертва ферзя: надо отвлечь коня d7.", "32": "Ладья ставит мат, её защищает слон g5."}}, {"g": "Знаменитые партии", "n": "Бессмертная партия (Андерсен)", "by": "w", "from": 34, "line": "e4 e5 f4 exf4 Bc4 Qh4+ Kf1 b5 Bxb5 Nf6 Nf3 Qh6 d3 Nh5 Nh4 Qg5 Nf5 c6 g4 Nf6 Rg1 cxb5 h4 Qg6 h5 Qg5 Qf3 Ng8 Bxf4 Qf6 Nc3 Bc5 Nd5 Qxb2 Bd6 Bxg1 e5 Qxa1+ Ke2 Na6 Nxg7+ Kd8 Qf6+ Nxf6 Be7#", "tip": "Белые отдали почти всё, кроме трёх лёгких фигур. Они хотят мата.", "idea": "Андерсен жертвует обе ладьи и ферзя, но три лёгкие фигуры (слон и два коня) заканчивают дело. После жертвы ферзя на f6 слон ставит мат на e7.", "notes": {"34": "Ещё одна жертва: белые не берут ладью, а нападают.", "40": "Конь шахует, король вынужден идти на d8.", "42": "Жертва ферзя.", "44": "Мат слоном."}}, {"g": "Знаменитые партии", "n": "Вечнозелёная партия (Андерсен)", "by": "w", "from": 32, "line": "e4 e5 Nf3 Nc6 Bc4 Bc5 b4 Bxb4 c3 Ba5 d4 exd4 O-O d3 Qb3 Qf6 e5 Qg6 Re1 Nge7 Ba3 b5 Qxb5 Rb8 Qa4 Bb6 Nbd2 Bb7 Ne4 Qf5 Bxd3 Qh5 Nf6+ gxf6 exf6 Rg8 Rad1 Qxf3 Rxe7+ Nxe7 Qxd7+ Kxd7 Bf5+ Ke8 Bd7+ Kf8 Bxe7#", "tip": "Две жертвы подряд: конь с шахом, потом ладья.", "idea": "Андерсен жертвует ферзя и две ладьи (коня), чтобы вскрыть короля. Конь шахует на f6, ладья берёт e7, слон жертвуется и ставит мат на e7. Каждая жертва отнимает у короля защиту.", "notes": {"32": "Первая жертва: конь с шахом открывает линию g.", "38": "Вторая жертва: ладья берёт e7 с шахом.", "40": "Жертва ферзя ради слона.", "46": "Мат слоном."}}, {"g": "Знаменитые партии", "n": "Мат Рети (Рети — Тартаковер, 1910)", "by": "w", "from": 16, "trap": true, "lvl": 3, "line": "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Qd3 e5 dxe5 Qa5+ Bd2 Qxe5 O-O-O Nxe4 Qd8+ Kxd8 Bg5+ Kc7 Bd8#", "tip": "Белые жертвуют ферзя шахом на d8: король вынужден его взять.", "idea": "Рети жертвует ферзя шахом на d8, и король обязан взять. Потом слон даёт двойной шах (вместе с ладьёй d1), король идёт на c7, и слон ставит мат на d8. Все поля вокруг короля закрыты его же фигурами и слоном.", "notes": {"16": "Жертва ферзя: король вынужден взять.", "18": "Двойной шах: слон и ладья d1.", "20": "Мат слоном, его прикрывает ладья d1."}}, {"g": "Знаменитые партии", "n": "Миниатюра Гибо — Лазар (1924)", "by": "b", "from": 5, "trap": true, "lvl": 2, "line": "d4 Nf6 Nd2 e5 dxe5 Ng4 h3 Ne3 fxe3 Qh4+ g3 Qxg3#", "tip": "Жертва коня вскрывает диагональ h4–e1.", "idea": "После Ne3! конь отдаётся, но взятие пешкой открывает диагональ h4–e1. Ферзь шахует на h4, а после g3 берёт пешку с матом: королю мешают его же фигуры.", "notes": {"7": "Жертва коня: взятие открывает диагональ к королю.", "9": "Ферзь шахует по диагонали h4–e1.", "11": "Мат: королю некуда деться."}}];
+const MS={active:false,e:null,mode:'',i:0,line:[],hist:[],by:'w',wrong:0,scripted:false,auto:false,timer:null,waiting:false};
+(()=>{const gs={};MATES.forEach((e,i)=>{(gs[e.g]=gs[e.g]||[]).push([i,e])});const sl=$('mlist');for(const k in gs){const og=document.createElement('optgroup');og.label=k;gs[k].forEach(([i,e])=>{const o=document.createElement('option');o.value=i;o.textContent=e.n;og.appendChild(o)});sl.appendChild(og)}})();
+const nrm=s=>s.replace(/[+#]/g,'');
+function movesWord(n){return n===1?'1 ход':(n>=2&&n<=4)?n+' хода':n+' ходов'}
+function schoolSetup(e,mode){
+ clearTimeout(MS.timer);stopPonder();
+ MS.active=true;MS.e=e;MS.mode=mode;MS.line=e.line.split(' ');MS.hist=[];MS.i=0;MS.wrong=0;MS.scripted=false;MS.auto=false;MS.waiting=false;
+ MS.by=e.by||((e.fen||'').split(' ')[1]||'w');
+ pmode=false;manualOnce=false;$('eng').value='none';$('gm').value='off';
+ if(e.fen)g.load(e.fen);else g.reset();
+ flipped=MS.by==='b';last=hint=sel=null;targets=[];rate=null;animMove=false;$('jl').innerHTML='';render();
+}
+function schoolPlay(san){
+ MS.scripted=true;const m=g.move(san);
+ if(!m){MS.scripted=false;return false}
+ MS.hist.push(m.san);afterMove();return true;
+}
+function schoolShow(e){
+ schoolSetup(e,'show');
+ $('mtxt').innerHTML='<b>'+e.n+'.</b> '+e.tip;
+ setMsg('Смотрим по шагам. Нажимай «Дальше» или подожди.');
+ MS.auto=true;MS.timer=setTimeout(schoolStep,900);
+}
+function schoolStep(){
+ if(!MS.active||MS.mode!=='show')return;
+ clearTimeout(MS.timer);
+ const i=MS.i;
+ if(!schoolPlay(MS.line[i]))return;
+ const note=(MS.e.notes||{})[i],num=MS.e.fen?'':(Math.floor(i/2)+1)+(i%2?'… ':'. ');
+ MS.i++;
+ setMsg(num+MS.hist[MS.hist.length-1]+(note?' — '+note:''));
+ if(MS.i>=MS.line.length){MS.active=false;$('mtxt').innerHTML='<b>'+MS.e.n+'.</b> '+MS.e.idea;return}
+ if(MS.auto)MS.timer=setTimeout(schoolStep,note?3600:1500);
+}
+function schoolSolve(e){
+ schoolSetup(e,'solve');
+ for(let i=0;i<e.from;i++){const m=g.move(MS.line[i]);if(!m)break;MS.hist.push(m.san)}
+ MS.i=e.from;
+ const hl=g.history({verbose:true}).slice(-1)[0];last=hl?{from:hl.from,to:hl.to}:null;render();
+ $('mtxt').innerHTML='<b>'+e.n+'.</b> Задача. '+e.tip;
+ setMsg('Найди мат за '+(MS.by==='w'?'белых':'чёрных')+' в '+movesWord(Math.ceil((MS.line.length-e.from)/2))+'.');
+}
+function schoolMove(lm){
+ if(MS.scripted){MS.scripted=false;return true}
+ const h=g.history();
+ if(MS.waiting){g.undo();render();return true}
+ if(MS.mode!=='solve'||h.length!==MS.hist.length+1||!MS.hist.every((x,i)=>nrm(x)===nrm(h[i]))){MS.active=false;clearTimeout(MS.timer);return false}
+ const want=MS.line[MS.i],played=h[h.length-1];
+ if(nrm(played)===nrm(want)||g.in_checkmate()){
+  MS.hist.push(played);MS.wrong=0;hint=null;
+  if(g.in_checkmate()||MS.i>=MS.line.length-1){MS.active=false;$('mtxt').innerHTML='<b>'+MS.e.n+'.</b> '+MS.e.idea;setMsg('Мат! Задача решена.');return true}
+  MS.i++;MS.waiting=true;setMsg('Верно! Смотрим ответ…');
+  MS.timer=setTimeout(()=>{
+   MS.waiting=false;if(!MS.active)return;
+   if(schoolPlay(MS.line[MS.i])){MS.i++;setMsg('Верно. Твой ход.')}
+  },650);
+  return true;
+ }
+ g.undo();MS.wrong++;
+ const hl=g.history({verbose:true}).slice(-1)[0];last=hl?{from:hl.from,to:hl.to}:null;hint=null;sel=null;targets=[];rate=null;
+ if(MS.wrong>=2){const bm=g.moves({verbose:true}).find(x=>nrm(x.san)===nrm(want));if(bm)hint={from:bm.from,to:bm.to}}
+ render();
+ setMsg(MS.wrong>=3?'Правильный ход: '+want+'. Нажми «Идея», чтобы понять, почему.':MS.wrong===2?'Не то. Подсказка на доске.':'Это не лучший путь. '+MS.e.tip);
+ return true;
+}
+$('mshow').onclick=()=>{if(!busy)schoolShow(MATES[+$('mlist').value])};
+$('msolve').onclick=()=>{if(!busy)schoolSolve(MATES[+$('mlist').value])};
+$('mnext').onclick=()=>{if(MS.active&&MS.mode==='show'){MS.auto=false;schoolStep()}};
+$('mhint').onclick=()=>{const e=MATES[+$('mlist').value];$('mtxt').innerHTML='<b>'+e.n+'.</b> '+e.idea};
+const MT={cur:null,bad:new Set()};
+function trapMove(){
+ if(!$('mt')||!$('mt').checked)return null;
+ const eng=$('eng').value;if(eng==='none'||g.game_over())return null;
+ const h=g.history();
+ if((h.length%2===0)!==(eng==='w'))return null;
+ const fits=e=>e.trap&&!e.fen&&e.by===eng&&!MT.bad.has(e.n)&&h.length<e.line.split(' ').length&&h.every((x,i)=>nrm(x)===nrm(e.line.split(' ')[i]));
+ let e=MT.cur&&fits(MT.cur)?MT.cur:null;
+ if(!e){
+  const weak=PROF.n>=5&&PROF.loss/PROF.n>=35,allow=weak?[1,2,3]:[2,3];
+  const c=MATES.filter(x=>fits(x)&&allow.includes(x.lvl));
+  if(!c.length){MT.cur=null;return null}
+  e=c[Math.floor(Math.random()*c.length)];
+ }
+ const san=e.line.split(' ')[h.length];
+ if(!g.moves().map(nrm).includes(nrm(san))||!bookOk(san)){MT.bad.add(e.n);MT.cur=null;return null}
+ MT.cur=e;return{e,san,step:h.length};
+}
 function bookOk(bk){
  try{
   const n=s=>s.replace(/[+#]/g,''),mm=g.moves({verbose:true}).find(x=>n(x.san)===n(bk));
@@ -1009,9 +1101,10 @@ function afterMove(){
  const lm=g.history({verbose:true}).slice(-1)[0];
  last=lm?{from:lm.from,to:lm.to}:null;hint=null;sel=null;targets=[];
  animMove=true;rate=nextRate?{ply:g.history().length,cls:nextRate}:null;
- if(rate)showJudge(lm,rate.cls);else judgeSoon();
+ if(rate)showJudge(lm,rate.cls);else if(!MS.active)judgeSoon();
  nextRate=null;
  render();
+ if(MS.active&&schoolMove(lm))return;
  if(status())return;
  if($('gm').value!=='off'){gambitStep();return}
  if(g.turn()===$('eng').value){if($('am').checked)engineMove();else showHint()}
@@ -1029,6 +1122,8 @@ function showHint(){
  });
 }
 function engineMove(){
+ const tr=trapMove();
+ if(tr){nextRate='excellent';g.move(tr.san);afterMove();if(pmode){const bm=g.history({verbose:true}).slice(-1)[0];hint={from:bm.from,to:bm.to};render()}setMsg('Ловушка «'+tr.e.n+'», ход '+(tr.step+1)+' из '+tr.e.line.split(' ').length+(g.in_checkmate()?'. Мат!':'')+(pmode?'. Вводи ход соперника.':''));return}
  let bk=bookMove();
  if(bk&&!bookOk(bk))bk=null;
  if(bk){nextRate='book';g.move(bk);afterMove();if(pmode){const bm=g.history({verbose:true}).slice(-1)[0];hint={from:bm.from,to:bm.to};render()}setMsg((pmode?'Твой ход':'Ход движка')+' по книге: '+bk+(pmode?'. Вводи ход соперника.':''));return}
