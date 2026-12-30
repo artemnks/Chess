@@ -1,3 +1,4 @@
+
 // engine.js: шахматный движок (источник правды). Блок после маркера копируется в index.html (проверяется: node ci.js sync)
 const PST={
 p:[0,0,0,0,0,0,0,0,50,50,50,50,50,50,50,50,10,10,20,30,30,20,10,10,5,5,10,25,25,10,5,5,0,0,0,20,20,0,0,0,5,-5,-10,0,0,-10,-5,5,5,10,10,-20,-20,10,10,5,0,0,0,0,0,0,0,0],
@@ -365,12 +366,24 @@ function judge(sfen,hs,uci,ms){
  make(rl[pi]);const v=matQs(-INF,INF,0);unmake();
  return{best:bu,loss,great:uci===bu&&sp-s2>=120&&Math.abs(sp)<500,sac:mat0+v>=250,score:sp};
 }
+function weak(E){
+ aborted=false;stopT=Date.now()+4000;nodes=0;KIL.fill(0);
+ const rl=legalMoves();if(!rl.length)return null;
+ const dv=1+(E-800)/400,d0=Math.floor(dv),d=Math.min(5,d0+(Math.random()<dv-d0?1:0));
+ const sc=scoreMoves(rl,d+1);if(!sc)return null;
+ const cl=x=>Math.max(-1500,Math.min(1500,x));
+ let best=-INF;for(const x of sc)if(x>best)best=x;
+ const T=Math.max(10,400*Math.exp(-(E-800)/800)),w=sc.map(x=>Math.exp((cl(x)-cl(best))/T));
+ let tot=0;for(const x of w)tot+=x;let r=Math.random()*tot,k=0;for(;k<w.length-1;k++){r-=w[k];if(r<=0)break}
+ const m=rl[k];
+ return{from:sqs(m&127),to:sqs((m>>7)&127),promo:(((m>>14)&7)?'  nbrq'[(m>>14)&7]:''),score:sc[k],base:best,depth:d,nodes};
+}
 function perft(d,ply){
  if(d===0)return 1;const n=gen(ply,false,0),mv=MV[ply];let c=0;
  for(let i=0;i<n;i++){make(mv[i]);if(!att(kS[(side^8)>>3],side))c+=perft(d-1,ply+1);unmake()}
  return c;
 }
 function clear(){TK.fill(0);KIL.fill(0);HIST.fill(0);CM.fill(0)}
-return{setup,setFen,think,pick,judge,perft,clear};
+return{setup,setFen,think,pick,judge,weak,perft,clear};
 })();
 if(typeof module!=='undefined')module.exports=FE;
