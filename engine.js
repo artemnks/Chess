@@ -382,3 +382,114 @@ function perft(d,ply){
 function clear(){TK.fill(0);KIL.fill(0);HIST.fill(0);CM.fill(0);EK.fill(0)}
 return{setup,setFen,think,pick,judge,weak,perft,clear};
 })());
+
+/* ---------- РЕЖИМ БЛЕСТЯЩИХ И СЛОЖНЫХ ХОДОВ (Stockfish) ---------- */
+(()=>{
+if(typeof document==='undefined')return;
+const SF_URL='https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js';
+const box=document.createElement('label');
+box.style.cssText='font-size:14px;color:var(--fg)';
+box.innerHTML='Стиль ходов (через Stockfish)<select id="style"><option value="">обычный</option><option value="brilliant">блестящие: жертвы</option><option value="hard">сложные: единственные ходы</option></select>';
+const anchor=$('mt').closest('label');anchor.parentNode.insertBefore(box,anchor);
+const sel=$('style');
+try{sel.value=localStorage.getItem('style')||''}catch(e){}
+sel.onchange=()=>{try{localStorage.setItem('style',sel.value)}catch(e){}if(sel.value)start().catch(()=>setMsg('Stockfish не загрузился. Проверь интернет.'))};
+
+let w=null,ready=null,queue=Promise.resolve();
+function start(){
+ if(ready)return ready;
+ ready=new Promise((ok,no)=>{
+  const fail=()=>{clearTimeout(t);if(w)w.terminate();w=null;ready=null;no()};
+  const t=setTimeout(fail,15000);
+  try{
+   w=new Worker(URL.createObjectURL(new Blob(['importScripts("'+SF_URL+'")'],{type:'application/javascript'})));
+   w.onerror=fail;
+   w.onmessage=e=>{if(String(e.data)==='uciok'){clearTimeout(t);w.postMessage('setoption name MultiPV value 6');ok()}};
+   w.postMessage('uci');
+  }catch(e){fail()}
+ });
+ return ready;
+}
+function analyse(fen,ms){
+ const job=queue.then(async()=>{
+  await start();
+  return new Promise((ok,no)=>{
+   const lines={};
+   const t=setTimeout(()=>{w.terminate();w=null;ready=null;no()},ms+6000);
+   w.onmessage=e=>{
+    const s=String(e.data);
+    const m=s.match(/ depth (\d+) .*multipv (\d+) score (cp|mate) (-?\d+)(?! (?:lower|upper)bound).* pv (.+)/);
+    if(m){const v=+m[4];lines[m[2]]={depth:+m[1],score:m[3]==='cp'?v:(v>0?1:-1)*(100000-Math.abs(v)*2),uci:m[5].split(' ')[0]}}
+    if(s.startsWith('bestmove')){clearTimeout(t);ok(Object.values(lines).sort((a,b)=>b.score-a.score))}
+   };
+   w.postMessage('position fen '+fen);
+   w.postMessage('go movetime '+ms);
+  });
+ });
+ queue=job.catch(()=>{});
+ return job;
+}
+
+const V={p:1,n:3,b:3,r:5,q:9,k:0};
+const bal=c=>g.board().flat().reduce((s,p)=>p?s+(p.color===c?V[p.type]:-V[p.type]):s,0);
+/* материал после лучших взятий с точки зрения того, чей ход */
+function captures(a,b,d){
+ const st=bal(g.turn());
+ if(st>=b||d===0)return st;
+ if(st>a)a=st;
+ for(const m of g.moves({verbose:true}).filter(x=>x.captured).sort((x,y)=>V[y.captured]-V[x.captured])){
+  g.move(m);const s=-captures(-b,-a,d-1);g.undo();
+  if(s>=b)return s;
+  if(s>a)a=s;
+ }
+ return a;
+}
+function describe(c,lines){
+ const m=legalByUci(c.uci);if(!m)return null;
+ const before=bal(g.turn()),check=g.in_check();
+ g.move(m);
+ const after=-captures(-100,100,6),fen=g.fen();
+ g.undo();
+ const others=lines.filter(x=>x.uci!==c.uci),gap=others.length?c.score-others[0].score:0;
+ return{...c,m,fen,gap,
+  sac:before-after>=2&&c.score>-100&&c.score<700,
+  only:gap>=120&&Math.abs(c.score)<600&&!check,
+  quiet:!m.captured&&!m.san.includes('+')};
+}
+function choose(lines,style){
+ const best=lines[0].score;
+ const good=lines.filter(x=>best-x.score<=35).map(x=>describe(x,lines)).filter(Boolean);
+ const sac=good.find(x=>x.sac),only=good.find(x=>x.only);
+ if(style==='brilliant'&&sac)return{...sac,cls:'brilliant'};
+ if(only)return{...only,cls:'great'};
+ if(style==='hard'){
+  if(sac)return{...sac,cls:'brilliant'};
+  const q=good.find(x=>x.quiet&&best-x.score<=20);
+  if(q)return{...q,cls:null};
+ }
+ return good[0]?{...good[0],cls:null}:null;
+}
+
+let pending=null;
+const oldThink=thinkAny,oldAfter=afterMove;
+thinkAny=async function(ms){
+ pending=null;
+ if(!sel.value||$('elo').checked)return oldThink(ms);
+ try{
+  const fen=g.fen(),lines=await analyse(fen,Math.max(1500,Math.min(ms,6000)));
+  if(g.fen()!==fen||!lines.length)return oldThink(ms);
+  const c=choose(lines,sel.value);
+  if(!c)return oldThink(ms);
+  stopPonder();WEAK=false;
+  if(c.cls)pending={fen:c.fen,cls:c.cls};
+  const name=c.cls==='brilliant'?'кандидат в блестящие':c.cls==='great'?'сложный единственный ход':'лучший доступный';
+  return{move:c.m,score:c.score,base:c.score,depth:c.depth,nodes:0,src:'Stockfish, '+name};
+ }catch(e){return oldThink(ms)}
+};
+afterMove=function(){
+ if(pending&&g.fen()===pending.fen)nextRate=pending.cls;
+ pending=null;
+ oldAfter();
+};
+if(sel.value)start().catch(()=>{});
+})();
