@@ -1,14 +1,5 @@
-
-// engine.js: шахматный движок (источник правды). Блок после маркера копируется в index.html (проверяется: node ci.js sync)
-const PST={
-p:[0,0,0,0,0,0,0,0,50,50,50,50,50,50,50,50,10,10,20,30,30,20,10,10,5,5,10,25,25,10,5,5,0,0,0,20,20,0,0,0,5,-5,-10,0,0,-10,-5,5,5,10,10,-20,-20,10,10,5,0,0,0,0,0,0,0,0],
-n:[-50,-40,-30,-30,-30,-30,-40,-50,-40,-20,0,0,0,0,-20,-40,-30,0,10,15,15,10,0,-30,-30,5,15,20,20,15,5,-30,-30,0,15,20,20,15,0,-30,-30,5,10,15,15,10,5,-30,-40,-20,0,5,5,0,-20,-40,-50,-40,-30,-30,-30,-30,-40,-50],
-b:[-20,-10,-10,-10,-10,-10,-10,-20,-10,0,0,0,0,0,0,-10,-10,0,5,10,10,5,0,-10,-10,5,5,10,10,5,5,-10,-10,0,10,10,10,10,0,-10,-10,10,10,10,10,10,10,-10,-10,5,0,0,0,0,5,-10,-20,-10,-10,-10,-10,-10,-10,-20],
-r:[0,0,0,0,0,0,0,0,5,10,10,10,10,10,10,5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,0,0,0,5,5,0,0,0],
-q:[-20,-10,-10,-5,-5,-10,-10,-20,-10,0,0,0,0,0,0,-10,-10,0,5,5,5,5,0,-10,-5,0,5,5,5,5,0,-5,0,0,5,5,5,5,0,-5,-10,5,5,5,5,5,0,-10,-10,0,5,0,0,0,0,-10,-20,-10,-10,-5,-5,-10,-10,-20],
-k:[-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-20,-30,-30,-40,-40,-30,-30,-20,-10,-20,-20,-20,-20,-20,-20,-10,20,20,0,0,0,0,20,20,20,30,10,0,0,10,30,20]};
-/* ---------- БЫСТРЫЙ ДВИЖОК (0x88, Zobrist, TT, null-move, LMR) ---------- */
-const FE=(()=>{
+/* Движок v2. Подключать ПОСЛЕ основного скрипта index.html (сборка 7). */
+Object.assign(FE,(()=>{
 const FL=(typeof FLAGS!=='undefined'&&FLAGS)||{},on=k=>FL[k]!==false;
 const fMob=FL.mob===true,fSh=on('shield'),fMop=on('mop'),fSee=on('see'),fLmp=on('lmp'),fIid=on('iid'),fCm=on('cm'),fTm=FL.tm===true;
 const P=1,N=2,B=3,R=4,Q=5,K=6,INF=1000000,MATE=100000,MAXP=120,MASK=(1<<20)-1;
@@ -29,6 +20,7 @@ const NO=[-33,-31,-18,-14,14,18,31,33],KD=[-17,-16,-15,-1,1,15,16,17],BD=[-17,-1
 const MV=Array.from({length:MAXP+4},()=>new Int32Array(300)),SC=Array.from({length:MAXP+4},()=>new Int32Array(300));
 const CM=new Int32Array(16384),KIL=new Int32Array(MAXP*2+8),HIST=new Int32Array(2*16384);
 const TK=new Int32Array(MASK+1),TV=new Int32Array(MASK+1),TD=new Int8Array(MASK+1),TF=new Int8Array(MASK+1),TM=new Int32Array(MASK+1);
+const EK=new Int32Array(65536),EV=new Int32Array(65536);
 const LMR=[];for(let d=0;d<64;d++){LMR[d]=[];for(let i=0;i<64;i++)LMR[d][i]=d&&i?Math.floor(0.7+Math.log(d)*Math.log(i)/2.2):0}
 const sqi=s=>(8-(+s[1]))*16+'abcdefgh'.indexOf(s[0]),sqs=i=>'abcdefgh'[i&7]+(8-(i>>4));
 
@@ -80,7 +72,6 @@ function mkNull(){uM[sp]=0;uCr[sp]=cr;uEp[sp]=ep;uHf[sp]=half;uH1[sp]=h1;uH2[sp]
 function unNull(){sp--;side^=8;cr=uCr[sp];ep=uEp[sp];half=uHf[sp];h1=uH1[sp];h2=uH2[sp]}
 function isRep(){for(let i=sp-2,lim=Math.max(0,sp-half);i>=lim;i-=2)if(uH1[i]===h1&&uH2[i]===h2)return true;return false}
 function hasPieces(){for(let r=0;r<8;r++)for(let c=0;c<8;c++){const p=bd[r*16+c];if(p&&(p&8)===side){const t=p&7;if(t>1&&t<6)return true}}return false}
-
 function gen(ply,caps,ttm){
  const mv=MV[ply],sc=SC[ply];let n=0;
  const us=side,en=us^8,k0=KIL[ply*2],k1=KIL[ply*2+1],hb=(us>>3)*16384;
@@ -88,7 +79,7 @@ function gen(ply,caps,ttm){
  const add=(f,t,pr,fl)=>{
   const m=f|(t<<7)|(pr<<14)|(fl<<17),cp=bd[t];let v;
   if(m===ttm)v=1e7;
-  else if(cp||fl===1)v=1e6+(cp?(cp&7)*16-(bd[f]&7):10)+(pr?VALS[pr]:0);
+  else if(cp||fl===1)v=(cp&&!pr&&VALS[cp&7]+50<VALS[bd[f]&7]&&att(t,en)?-1e6:1e6)+(cp?(cp&7)*16-(bd[f]&7):10)+(pr?VALS[pr]:0);
   else if(pr)v=9e5+pr;
   else v=m===k0?8e5:m===k1?7.5e5:m===cmv?7e5:HIST[hb+f*128+t];
   mv[n]=m;sc[n++]=v;
@@ -123,7 +114,6 @@ function gen(ply,caps,ttm){
  }
  return n;
 }
-
 const wc=new Int8Array(8),bc=new Int8Array(8),wmax=new Int8Array(8),bmin=new Int8Array(8),pl=new Int8Array(48),rl=new Int8Array(24);
 const PHW=[0,0,1,1,2,4,0];
 function mobCount(f,ty,us){
@@ -143,15 +133,15 @@ function shield(k,us){
  }
  return s;
 }
+function mopUp(wk,bk){const r=bk>>4,c=bk&7;return 6*(Math.abs(r-3.5)+Math.abs(c-3.5))+3*(14-Math.abs((wk>>4)-r)-Math.abs((wk&7)-c))}
 function evalPos(){
+ const ei=h1&65535;if(EK[ei]===h2)return EV[ei];
  let mg=0,eg=0,np=0,bw=0,bb=0,pn=0,rn=0,hasP=false,ph=0,npw=0,npb=0;
  wc.fill(0);bc.fill(0);wmax.fill(-1);bmin.fill(9);
- for(let r=0;r<8;r++)for(let c=0;c<8;c++){const p=bd[r*16+c];if(p){const t=p&7;if(t>1&&t<6){np+=VALS[t];ph+=PHW[t];if(p&8)npb+=VALS[t];else npw+=VALS[t]}else if(t===1)hasP=true}}
- if(!hasP&&np<=330)return 0;
- if(ph>24)ph=24;
  for(let r=0;r<8;r++)for(let c=0;c<8;c++){
   const sq=r*16+c,p=bd[sq];if(!p)continue;
   const t=p&7,w=!(p&8),i=w?r*8+c:(7-r)*8+c;
+  if(t>1&&t<6){np+=VALS[t];ph+=PHW[t];if(w)npw+=VALS[t];else npb+=VALS[t]}else if(t===1)hasP=true;
   let vm=VALS[t]+PSTA[t][i],ve=vm;
   if(t===6)ve=30-8*(Math.abs(c-3.5)+Math.abs(r-3.5));
   else if(t===1){pl[pn++]=r;pl[pn++]=c;pl[pn++]=w?1:0;ve+=(w?6-r:r-1)*6;if(w){wc[c]++;if(r>wmax[c])wmax[c]=r}else{bc[c]++;if(r<bmin[c])bmin[c]=r}}
@@ -161,6 +151,8 @@ function evalPos(){
    if(t===2){const x=(m-4)*4;vm+=x;ve+=x}else if(t===3){const x=(m-6)*4;vm+=x;ve+=x}else if(t===4){vm+=(m-7)*2;ve+=(m-7)*4}else{vm+=m-13;ve+=(m-13)*2}}
   if(w){mg+=vm;eg+=ve}else{mg-=vm;eg-=ve}
  }
+ if(!hasP&&np<=330)return 0;
+ if(ph>24)ph=24;
  if(bw>1){mg+=30;eg+=40}if(bb>1){mg-=30;eg-=40}
  for(let i=0;i<pn;i+=3){
   const r=pl[i],c=pl[i+1],w=pl[i+2]===1,own=w?wc:bc;let t=0,pp=0;
@@ -175,18 +167,17 @@ function evalPos(){
  if(fSh)mg+=shield(kS[0],0)-shield(kS[1],8);
  let s=((mg*ph+eg*(24-ph))/24)|0;
  if(fMop){
-  const wpn=wc.reduce((a,b)=>a+b,0),bpn=bc.reduce((a,b)=>a+b,0);
-  const mop=(wk,bk)=>{const rr=bk>>4,cc=bk&7;return 6*(Math.abs(rr-3.5)+Math.abs(cc-3.5))+3*(14-Math.abs((wk>>4)-rr)-Math.abs((wk&7)-cc))};
-  if(s>150&&npb===0&&bpn===0)s+=mop(kS[0],kS[1]);
-  else if(s<-150&&npw===0&&wpn===0)s-=mop(kS[1],kS[0]);
+  if(s>150&&npb===0&&!bc.some(x=>x))s+=mopUp(kS[0],kS[1]);
+  else if(s<-150&&npw===0&&!wc.some(x=>x))s-=mopUp(kS[1],kS[0]);
  }
  s+=side?-10:10;
- return side?-s:s;
+ EK[ei]=h2;return EV[ei]=side?-s:s;
 }
-
 function qs(a,b,ply){
  if((++nodes&2047)===0&&Date.now()>stopT)aborted=true;
  if(aborted)return 0;
+ const qi=h1&MASK;
+ if(TK[qi]===h2){let v=TV[qi];if(v>MATE-200)v-=ply;else if(v<-MATE+200)v+=ply;const f=TF[qi];if(f===0||(f===1&&v>=b)||(f===2&&v<=a))return v}
  const st=evalPos();
  if(ply>=MAXP-2||st>=b)return st;
  if(st>a)a=st;
@@ -206,7 +197,6 @@ function qs(a,b,ply){
  }
  return a;
 }
-
 function srch(d,a,b,ply,nullOk){
  if((++nodes&2047)===0&&Date.now()>stopT)aborted=true;
  if(aborted)return 0;
@@ -232,13 +222,13 @@ function srch(d,a,b,ply,nullOk){
   st=evalPos();
   if(!pv&&d<=3&&st-120*d>=b&&b<MATE-300)return st;
   if(!pv&&nullOk&&d>=3&&st>=b&&hasPieces()){
-   mkNull();const s=-srch(d-3-(d>6?1:0),-b,-b+1,ply+1,false);unNull();
+   mkNull();const s=-srch(d-3-(d/4|0),-b,-b+1,ply+1,false);unNull();
    if(aborted)return 0;
    if(s>=b)return b<MATE-300?s:b;
   }
  }
  const n=gen(ply,false,ttm),mv=MV[ply],sc=SC[ply],hb=(side>>3)*16384;
- let best=-INF,bm=0,legal=0;
+ let best=-INF,bm=0,legal=0;const tried=[];
  for(let i=0;i<n;i++){
   let bi=i,bv=sc[i];for(let j=i+1;j<n;j++)if(sc[j]>bv){bv=sc[j];bi=j}
   if(bi!==i){const m0=mv[i];mv[i]=mv[bi];mv[bi]=m0;const s0=sc[i];sc[i]=sc[bi];sc[bi]=s0}
@@ -262,26 +252,32 @@ function srch(d,a,b,ply,nullOk){
   if(aborted)return 0;
   if(s>best){best=s;bm=m;if(ply===0)rootMove=m;
    if(s>a){a=s;if(a>=b){
-    if(quiet){if(KIL[ply*2]!==m){KIL[ply*2+1]=KIL[ply*2];KIL[ply*2]=m}const k=hb+f*128+t;HIST[k]=Math.min(HIST[k]+d*d,5e5);if(fCm&&sp>0&&uM[sp-1])CM[(uM[sp-1]&127)*128+((uM[sp-1]>>7)&127)]=m}
+    if(quiet){if(KIL[ply*2]!==m){KIL[ply*2+1]=KIL[ply*2];KIL[ply*2]=m}const k=hb+f*128+t;HIST[k]=Math.min(HIST[k]+d*d,5e5);for(const q of tried)HIST[q]=Math.max(HIST[q]-d*d,-5e5);if(fCm&&sp>0&&uM[sp-1])CM[(uM[sp-1]&127)*128+((uM[sp-1]>>7)&127)]=m}
     break;}}}
+  if(quiet)tried.push(hb+f*128+t);
  }
  if(legal===0)return inChk?-MATE+ply:dscore(ply);
  let sv=best;if(sv>MATE-200)sv+=ply;else if(sv<-MATE+200)sv-=ply;
  TK[ti]=h2;TV[ti]=sv;TD[ti]=d;TF[ti]=best<=a0?2:best>=b?1:0;TM[ti]=bm;
  return best;
 }
-
 function playUci(f,t,pr){
  const fi=sqi(f),ti=sqi(t),pp=pr?'  nbrq'.indexOf(pr):0,n=gen(0,false,0),mv=MV[0];
  for(let i=0;i<n;i++){const m=mv[i];if((m&127)===fi&&((m>>7)&127)===ti&&((m>>14)&7)===pp){make(m);if(att(kS[(side^8)>>3],side)){unmake();return false}return true}}
  return false;
 }
 function setup(fen,moves){setFen(fen);for(const x of moves)if(!playUci(x[0],x[1],x[2])){setFen(fen);return false}return true}
-function firstLegal(){const n=gen(0,false,0),mv=MV[0];for(let i=0;i<n;i++){make(mv[i]);const bad=att(kS[(side^8)>>3],side);unmake();if(!bad)return mv[i]}return 0}
+function firstLegal(){return legalMoves()[0]||0}
 function think(ms,maxD,hard){
- hard=hard>ms?hard:ms;aborted=false;stopT=Date.now()+hard;nodes=0;KIL.fill(0);for(let i=0;i<HIST.length;i++)HIST[i]>>=1;
- let best=0,bs=0,dep=0,pb=0,ps=0,lastEl=0,st3=0;const t0=Date.now();
- for(let d=1;d<=maxD;d++){
+ hard=hard>ms?hard:ms;aborted=false;const t0=Date.now();stopT=t0+hard;nodes=0;KIL.fill(0);for(let i=0;i<HIST.length;i++)HIST[i]>>=1;
+ let best=0,bs=0,dep=0,pb=0,ps=0,lastEl=0,st3=0,d0=1;
+ const ti=h1&MASK;
+ /* продолжаем сохранённый расчёт вместо старта с глубины 1 */
+ if(TK[ti]===h2&&TF[ti]===0&&TD[ti]>=6&&Math.abs(TV[ti])<MATE-200&&legalMoves().includes(TM[ti])){
+  best=pb=TM[ti];bs=ps=TV[ti];d0=TD[ti]-1;dep=d0-1;st3=2;
+  if(ms>=500){hard*=0.5;ms*=0.35;stopT=t0+hard}
+ }
+ for(let d=d0;d<=maxD;d++){
   let a=-INF,b=INF,s,w=40;if(d>=5){a=bs-35;b=bs+35}
   for(;;){
    rootMove=0;s=srch(d,a,b,0,false);
@@ -357,14 +353,14 @@ function judge(sfen,hs,uci,ms){
  const mat0=matBal(),t0=Date.now(),r=think(Math.round(ms*0.5),60);if(!r)return null;
  const bu=r.from+r.to+r.promo;
  aborted=false;stopT=t0+ms+60;
- const sc=scoreMoves(rl,Math.max(4,r.depth-4));
+ const sc=scoreMoves(rl,Math.min(6,Math.max(4,r.depth-4)));
  if(!sc)return{best:bu,loss:uci===bu?0:60,great:false,sac:false,score:r.score};
  const cl=x=>Math.max(-3000,Math.min(3000,x));
  let sb=-INF,s2=-INF;
  for(let i=0;i<sc.length;i++){const x=cl(sc[i]);if(x>sb)sb=x;if(i!==pi&&x>s2)s2=x}
- const sp=cl(sc[pi]),loss=uci===bu?0:Math.max(0,sb-sp);
+ const sv=cl(sc[pi]),loss=uci===bu?0:Math.max(0,sb-sv);
  make(rl[pi]);const v=matQs(-INF,INF,0);unmake();
- return{best:bu,loss,great:uci===bu&&sp-s2>=120&&Math.abs(sp)<500,sac:mat0+v>=250,score:sp};
+ return{best:bu,loss,great:uci===bu&&sv-s2>=120&&Math.abs(sv)<500,sac:mat0+v>=250,score:sv};
 }
 function weak(E){
  aborted=false;stopT=Date.now()+4000;nodes=0;KIL.fill(0);
@@ -383,7 +379,6 @@ function perft(d,ply){
  for(let i=0;i<n;i++){make(mv[i]);if(!att(kS[(side^8)>>3],side))c+=perft(d-1,ply+1);unmake()}
  return c;
 }
-function clear(){TK.fill(0);KIL.fill(0);HIST.fill(0);CM.fill(0)}
+function clear(){TK.fill(0);KIL.fill(0);HIST.fill(0);CM.fill(0);EK.fill(0)}
 return{setup,setFen,think,pick,judge,weak,perft,clear};
-})();
-if(typeof module!=='undefined')module.exports=FE;
+})());
